@@ -1,0 +1,3 @@
+我想做一個模擬 switch 操作的藍芽裝置，我可以透過電腦輸入或其他硬體輸入，模擬 switch 按鈕訊號，讓 switch 認為我在按按鈕。請問我該如何開始這個專案？
+
+look at another folder ../analysis_compressed_file, pe, yolo to see them how to manage the progress status, write a skills at fox_temp/progress_skills.md to summarize the skills that you need to do this task, and then write a PROGRESS.md to list the sub tasks and the progress status. You can reference the PROGRESS.md in the other folders to see how they manage the progress status. This is very important for me to know how is the progress of this task and also for me to learn from your work. Must write in a md.
