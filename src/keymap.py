@@ -50,6 +50,19 @@ class KeyMap:
         )
 
 
+MOUSE_DEFAULTS = {"mouse.left": "a", "mouse.right": "b",
+                  "mouse.forward": "x", "mouse.back": "y"}
+
+
+def add_mouse_defaults(keymap: KeyMap) -> KeyMap:
+    """Bind clicks to A/B and side buttons to X/Y unless the file binds them itself."""
+    bound = keymap.all_keys()
+    for key, button in MOUSE_DEFAULTS.items():
+        if key not in bound:
+            keymap.buttons[key] = button
+    return keymap
+
+
 def load_keymap(path: str | Path) -> KeyMap:
     """Read a YAML keymap file and validate it. Raises ValueError on issues."""
     path = Path(path)
