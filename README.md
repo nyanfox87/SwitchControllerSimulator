@@ -37,7 +37,7 @@ only supplies the input source and the state model on top of it.
 ## Setup
 
 ```bash
-# System deps
+# System deps.
 sudo apt install -y bluez bluez-tools libbluetooth-dev libhidapi-libusb0
 sudo systemctl enable --now bluetooth
 sudo usermod -aG bluetooth "$USER"   # log out / back in for the group to apply
@@ -69,10 +69,25 @@ sudo -E .venv/bin/python -m src.main --pair --web
 # open http://localhost:8080
 ```
 
+Mouse as the right stick (camera):
+
+```bash
+sudo -E .venv/bin/python -m src.main --pair --mouse --mouse-grab
+```
+
+Move faster to turn faster. `--mouse-grab` keeps the desktop cursor still
+(quit with Ctrl+C). Tune with `--mouse-sensitivity` (default 0.04),
+`--mouse-deadzone` (default 0.15) and `--mouse-invert-y`. In the browser UI
+(`--web`), click the "Mouse → right stick" button instead; Esc releases it.
+Touchpads are not supported in keyboard mode.
+
+To keep controlling while another window is focused, add `--global` (keys are
+also still typed into that window).
+
 Custom keymap:
 
 ```bash
-sudo -E .venv/bin/python -m src.main --pair --keymap configs/my_keymap.yaml
+sudo -E .venv/bin/python -m src.main --pair --keybind configs/my_keymap.yml
 ```
 
 `-E` passes `$DISPLAY`/`$WAYLAND_DISPLAY` into `sudo` so `pynput` can read

@@ -185,7 +185,9 @@ def _pynput_key_to_string(key, kb_module) -> str | None:
         ch = key.char
         return ch.lower() if ch else None
     if isinstance(key, kb_module.Key):
-        return f"key.{key.name}"
+        # pynput on Linux reports left Shift/Ctrl/Alt without the "_l".
+        name = {"shift": "shift_l", "ctrl": "ctrl_l", "alt": "alt_l"}.get(key.name, key.name)
+        return f"key.{name}"
     return None
 
 
@@ -291,12 +293,16 @@ class _EvdevController(_BaseController):
 class KeyboardController:
     """Auto-selects pynput (display session) or evdev (headless/sudo)."""
 
-    def __init__(self, state: ControllerState, keymap: KeyMap) -> None:
+    def __init__(self, state: ControllerState, keymap: KeyMap,
+                 global_capture: bool = False) -> None:
         import logging
         log = logging.getLogger(__name__)
-        if _has_display():
+        if global_capture:
+            log.info("Keyboard backend: evdev (--global, works in any window)")
+            self._impl: _BaseController = _EvdevController(state, keymap)
+        elif _has_display():
             log.info("Keyboard backend: pynput (display session detected)")
-            self._impl: _BaseController = _PynputController(state, keymap)
+            self._impl = _PynputController(state, keymap)
         else:
             log.info(
                 "Keyboard backend: evdev (no display — reading /dev/input directly). "

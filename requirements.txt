@@ -2,3 +2,4 @@ nxbt>=0.1.4
 pynput>=1.7.1
 PyYAML>=6.0
 pytest>=7.0
+evdev>=1.6; sys_platform == "linux"

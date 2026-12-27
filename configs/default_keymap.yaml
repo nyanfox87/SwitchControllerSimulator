@@ -1,55 +1,57 @@
-# Default PC keyboard → Switch Pro Controller mapping.
+# Standard PC keyboard + mouse -> Switch Pro Controller.
+# Use with: --keybind configs/default_keymap.yaml --mouse
 #
-# Editing rules:
-#   - "buttons" maps a key string to a button field name from
-#     src/controller_state.BUTTON_FIELDS  (a/b/x/y/l/r/zl/zr/minus/plus/
-#     home/capture/l_stick_press/r_stick_press).
-#   - "dpad" maps a key to one of: up/down/left/right.
-#   - "left_stick" / "right_stick" map a key to one of: up/down/left/right;
-#     when the key is held, the stick deflects fully in that direction. If
-#     two opposing keys are held simultaneously, they cancel.
-#
-# Key string format: pynput's KeyCode/Key string.
-#   - Letter/digit keys: just the character, e.g. "a", "z", "1".
-#   - Special keys: "key.space", "key.enter", "key.shift", "key.ctrl_l",
-#     "key.alt_l", "key.tab", "key.esc", "key.up", "key.down", "key.left",
-#     "key.right".  Lowercase, dotted, no surrounding quotes inside YAML.
-#
-# This default targets a person playing a 2D action game right-handed with
-# WASD movement on the left stick — adjust to taste.
+# Format: <input>: <controller button or direction>
+#   buttons: a b x y l r zl zr minus plus home capture
+#            l_stick_press r_stick_press
+#   dpad and sticks: up down left right
+# Inputs: letters ("a"), quoted digits ("1"), "key.space", "key.shift_l",
+#   "key.ctrl_l", ..., mouse.left/right/middle/forward/back, wheel.up/down
 
 buttons:
-  j: b              # B (jump in many games)
-  k: a              # A (confirm)
-  u: y              # Y
-  i: x              # X
-  q: l              # L shoulder
-  e: r              # R shoulder
-  "1": zl           # ZL trigger (digit keys must be quoted in YAML)
-  "3": zr           # ZR trigger
-  key.space: a      # also map space → A (common confirm)
-  key.shift_l: zl   # left-shift as ZL (alternate)
-  key.tab: minus    # − button
-  key.enter: plus   # + button
-  key.esc: home     # Home (be careful: also exits many games)
-  key.f1: capture   # screenshot
-  z: l_stick_press
-  c: r_stick_press
+  # Mouse
+  mouse.left: a
+  mouse.right: b
+  mouse.middle: r_stick_press
+  mouse.forward: zl          # front side button
+  mouse.back: zr             # rear side button
+
+  # Actions
+  key.space: b               # jump
+  e: a                       # interact / confirm
+  r: x                       # reload / special
+  f: y                       # use / secondary action
+  q: l
+  g: r
+  "1": zl
+  "3": zr
+  key.shift_l: l_stick_press # sprint
+  c: r_stick_press           # crouch / re-centre
+
+  # Menus and system
+  key.enter: a               # confirm
+  key.backspace: b           # back
+  key.esc: plus              # pause
+  key.tab: minus             # map / inventory
+  key.f1: capture
+  key.f2: home
 
 dpad:
   key.up: up
   key.down: down
   key.left: left
   key.right: right
+  wheel.up: left             # cycle items
+  wheel.down: right
 
-left_stick:
+left_stick:                  # movement
   w: up
   s: down
   a: left
   d: right
 
-right_stick:
-  key.home: up
-  key.end: down
-  key.delete: left
-  key.page_down: right
+right_stick:                 # camera without a mouse
+  i: up
+  k: down
+  j: left
+  l: right

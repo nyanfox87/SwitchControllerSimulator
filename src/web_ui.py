@@ -15,8 +15,9 @@ from typing import Iterable
 
 from flask import Flask, jsonify, request  # type: ignore[import-untyped]
 
-from .controller_state import ControllerState
+from .controller_state import BUTTON_FIELDS, ControllerState
 from .keymap import KeyMap
+from .mouse_input import MouseStick
 
 log = logging.getLogger(__name__)
 
@@ -271,17 +272,19 @@ _HTML = r"""<!DOCTYPE html>
 <h1>SWITCH PRO CONTROLLER</h1>
 <div id="status">⚡ Connecting…</div>
 
+<button class="btn" id="mouse-btn" style="padding:10px 16px">🖱 Mouse → right stick (Esc to release)</button>
+
 <div class="pad">
 
   <!-- Shoulder row -->
   <div class="shoulders">
     <div class="shoulder-pair">
-      <button class="btn btn-shoulder" data-key="1">ZL<br><span style="font-size:.6rem;color:#aaa">[1]</span></button>
-      <button class="btn btn-shoulder" data-key="q">L<br><span style="font-size:.6rem;color:#aaa">[Q]</span></button>
+      <button class="btn btn-shoulder" data-field="zl">ZL<br><span style="font-size:.6rem;color:#aaa"></span></button>
+      <button class="btn btn-shoulder" data-field="l">L<br><span style="font-size:.6rem;color:#aaa"></span></button>
     </div>
     <div class="shoulder-pair">
-      <button class="btn btn-shoulder" data-key="e">R<br><span style="font-size:.6rem;color:#aaa">[E]</span></button>
-      <button class="btn btn-shoulder" data-key="3">ZR<br><span style="font-size:.6rem;color:#aaa">[3]</span></button>
+      <button class="btn btn-shoulder" data-field="r">R<br><span style="font-size:.6rem;color:#aaa"></span></button>
+      <button class="btn btn-shoulder" data-field="zr">ZR<br><span style="font-size:.6rem;color:#aaa"></span></button>
     </div>
   </div>
 
@@ -293,21 +296,21 @@ _HTML = r"""<!DOCTYPE html>
       <div class="stick-label">WASD · click</div>
     </div>
     <div class="dpad-wrap">
-      <button class="btn dp-up"    data-key="key.up">▲</button>
-      <button class="btn dp-left"  data-key="key.left">◀</button>
-      <button class="btn dp-right" data-key="key.right">▶</button>
-      <button class="btn dp-down"  data-key="key.down">▼</button>
+      <button class="btn dp-up"    data-field="dpad_up">▲</button>
+      <button class="btn dp-left"  data-field="dpad_left">◀</button>
+      <button class="btn dp-right" data-field="dpad_right">▶</button>
+      <button class="btn dp-down"  data-field="dpad_down">▼</button>
     </div>
   </div>
 
   <!-- Center -->
   <div class="center">
     <div class="center-row">
-      <button class="btn btn-small" data-key="key.tab" title="Minus">−<br><span style="font-size:.55rem;color:#aaa">Tab</span></button>
-      <button class="btn btn-small btn-home" data-key="key.esc" title="Home">⌂<br><span style="font-size:.55rem;color:#aaa">Esc</span></button>
-      <button class="btn btn-small" data-key="key.enter" title="Plus">+<br><span style="font-size:.55rem;color:#aaa">↵</span></button>
+      <button class="btn btn-small" data-field="minus" title="Minus">−<br><span style="font-size:.55rem;color:#aaa"></span></button>
+      <button class="btn btn-small btn-home" data-field="home" title="Home">⌂<br><span style="font-size:.55rem;color:#aaa"></span></button>
+      <button class="btn btn-small" data-field="plus" title="Plus">+<br><span style="font-size:.55rem;color:#aaa"></span></button>
     </div>
-    <button class="btn btn-small" data-key="key.f1" title="Capture" style="font-size:.6rem;">📷<br><span style="font-size:.55rem;color:#aaa">F1</span></button>
+    <button class="btn btn-small" data-field="capture" title="Capture" style="font-size:.6rem;">📷<br><span style="font-size:.55rem;color:#aaa"></span></button>
   </div>
 
   <!-- Right section -->
@@ -315,13 +318,13 @@ _HTML = r"""<!DOCTYPE html>
     <div class="stick-wrap" id="rstick-wrap">
       <div class="stick-bg"></div>
       <div class="stick-dot" id="rstick-dot"></div>
-      <div class="stick-label">Home/End · click</div>
+      <div class="stick-label">Mouse · drag</div>
     </div>
     <div class="face-wrap">
-      <button class="btn btn-face btn-x face-x" data-key="i">X<br><span style="font-size:.55rem">[I]</span></button>
-      <button class="btn btn-face btn-y face-y" data-key="u">Y<br><span style="font-size:.55rem">[U]</span></button>
-      <button class="btn btn-face btn-a face-a" data-key="k">A<br><span style="font-size:.55rem">[K]</span></button>
-      <button class="btn btn-face btn-b face-b" data-key="j">B<br><span style="font-size:.55rem">[J]</span></button>
+      <button class="btn btn-face btn-x face-x" data-field="x">X<br><span style="font-size:.55rem"></span></button>
+      <button class="btn btn-face btn-y face-y" data-field="y">Y<br><span style="font-size:.55rem"></span></button>
+      <button class="btn btn-face btn-a face-a" data-field="a">A<br><span style="font-size:.55rem"></span></button>
+      <button class="btn btn-face btn-b face-b" data-field="b">B<br><span style="font-size:.55rem"></span></button>
     </div>
   </div>
 
@@ -333,24 +336,32 @@ _HTML = r"""<!DOCTYPE html>
 </div>
 
 <script>
-// ── Key → button mapping (mirrors default_keymap.yaml) ───────────────────
-const KB_MAP = {
-  'j':'j','k':'k','u':'u','i':'i',
-  'q':'q','e':'e','1':'1','3':'3',
-  ' ':'key.space',
-  'Shift':'key.shift_l',
-  'Tab':'key.tab',
-  'Enter':'key.enter',
-  'Escape':'key.esc',
-  'F1':'key.f1',
-  'z':'z','c':'c',
-  'ArrowUp':'key.up','ArrowDown':'key.down',
-  'ArrowLeft':'key.left','ArrowRight':'key.right',
-  'Home':'key.home','End':'key.end',
-  'Delete':'key.delete','PageDown':'key.page_down',
-  // WASD left stick
-  'w':'w','a':'a','s':'s','d':'d',
-};
+// ── Browser key → keymap key string ──────────────────────────────────────
+const NAMED = {' ':'space', Enter:'enter', Tab:'tab', Escape:'esc',
+  ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+  Home:'home', End:'end', Delete:'delete', Insert:'insert',
+  Backspace:'backspace', PageUp:'page_up', PageDown:'page_down'};
+
+function keyString(e) {
+  if (/^Digit\d$/.test(e.code)) return e.code.slice(5);
+  if (e.key.length === 1 && e.key !== ' ') return e.key.toLowerCase();
+  const side = e.code.endsWith('Right') ? '_r' : '_l';
+  if (e.key === 'Shift') return 'key.shift' + side;
+  if (e.key === 'Control') return 'key.ctrl' + side;
+  if (e.key === 'Alt') return 'key.alt' + side;
+  if (/^F\d+$/.test(e.key)) return 'key.' + e.key.toLowerCase();
+  return NAMED[e.key] ? 'key.' + NAMED[e.key] : null;
+}
+
+let KEYMAP = {};  // key string → controller field
+fetch('/api/keymap').then(r => r.json()).then(map => {
+  KEYMAP = map;
+  document.querySelectorAll('.btn[data-field]').forEach(btn => {
+    const span = btn.querySelector('span');
+    const key = Object.keys(map).find(k => map[k] === btn.dataset.field);
+    if (span && key) span.textContent = key.replace('key.', '').replace('mouse.', 'mouse ');
+  });
+});
 
 // ── State ─────────────────────────────────────────────────────────────────
 const held = new Set();
@@ -366,8 +377,10 @@ function sendKey(keyStr, pressed) {
 // ── Keyboard events ───────────────────────────────────────────────────────
 document.addEventListener('keydown', e => {
   if (e.repeat) return;
-  const k = KB_MAP[e.key] ?? KB_MAP[e.key.toLowerCase()];
-  if (!k) return;
+  // Esc releases the mouse; don't also press Home.
+  if (e.key === 'Escape' && document.pointerLockElement) return;
+  const k = keyString(e);
+  if (!k || !(k in KEYMAP)) return;
   e.preventDefault();
   held.add(k);
   sendKey(k, true);
@@ -375,8 +388,8 @@ document.addEventListener('keydown', e => {
 });
 
 document.addEventListener('keyup', e => {
-  const k = KB_MAP[e.key] ?? KB_MAP[e.key.toLowerCase()];
-  if (!k) return;
+  const k = keyString(e);
+  if (!k || !(k in KEYMAP)) return;
   e.preventDefault();
   held.delete(k);
   sendKey(k, false);
@@ -384,25 +397,26 @@ document.addEventListener('keyup', e => {
 });
 
 // ── Button click (mouse) ──────────────────────────────────────────────────
-document.querySelectorAll('.btn[data-key]').forEach(btn => {
-  const key = btn.dataset.key;
-
-  btn.addEventListener('mousedown', e => {
-    e.preventDefault();
-    sendKey(key, true);
-    btn.classList.add('pressed');
-  });
-  const release = () => {
-    sendKey(key, false);
-    btn.classList.remove('pressed');
+document.querySelectorAll('.btn[data-field]').forEach(btn => {
+  let down = false;
+  const set = pressed => {
+    if (pressed === down) return;
+    down = pressed;
+    fetch('/api/button', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({name: btn.dataset.field, pressed}),
+    }).catch(() => {});
+    btn.classList.toggle('pressed', pressed);
   };
-  btn.addEventListener('mouseup', release);
-  btn.addEventListener('mouseleave', release);
+  btn.addEventListener('mousedown', e => { e.preventDefault(); set(true); });
+  btn.addEventListener('mouseup', () => set(false));
+  btn.addEventListener('mouseleave', () => set(false));
 });
 
 // ── Visual key highlight ──────────────────────────────────────────────────
 function highlightKey(keyStr, on) {
-  const btn = document.querySelector(`.btn[data-key="${CSS.escape(keyStr)}"]`);
+  const btn = document.querySelector(`.btn[data-field="${KEYMAP[keyStr]}"]`);
   if (btn) btn.classList.toggle('pressed', on);
 }
 
@@ -469,6 +483,48 @@ function updateStickDot(dotId, x, y) {
   dot.style.top  = (50 - y * cap / 45 * 50) + '%';
 }
 
+// ── Mouse → right stick (pointer lock) ───────────────────────────────────
+const mouseBtn = document.getElementById('mouse-btn');
+let mdx = 0, mdy = 0;
+mouseBtn.addEventListener('click', () => mouseBtn.requestPointerLock());
+document.addEventListener('pointerlockchange', () => {
+  mouseBtn.classList.toggle('pressed', !!document.pointerLockElement);
+  if (!document.pointerLockElement) MOUSE_KEYS.forEach(k => sendKey(k, false));
+  mdx = mdy = 0;
+});
+document.addEventListener('mousemove', e => {
+  if (!document.pointerLockElement) return;
+  mdx += e.movementX;
+  mdy += e.movementY;
+});
+setInterval(() => {
+  if (!mdx && !mdy) return;
+  fetch('/api/mouse', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({dx: mdx, dy: mdy}),
+  }).catch(()=>{});
+  mdx = mdy = 0;
+}, 16);
+
+const MOUSE_KEYS = ['mouse.left', 'mouse.middle', 'mouse.right',
+                    'mouse.back', 'mouse.forward'];
+['mousedown', 'mouseup'].forEach(type => document.addEventListener(type, e => {
+  if (document.pointerLockElement && MOUSE_KEYS[e.button]) {
+    e.preventDefault();  // don't let side buttons change page
+    sendKey(MOUSE_KEYS[e.button], type === 'mousedown');
+  }
+}));
+document.addEventListener('contextmenu', e => {
+  if (document.pointerLockElement) e.preventDefault();
+});
+document.addEventListener('wheel', e => {
+  if (!document.pointerLockElement || !e.deltaY) return;
+  const k = e.deltaY < 0 ? 'wheel.up' : 'wheel.down';
+  sendKey(k, true);
+  setTimeout(() => sendKey(k, false), 100);
+});
+
 // ── Status poll ───────────────────────────────────────────────────────────
 async function pollStatus() {
   try {
@@ -498,7 +554,9 @@ pollStatus();
 class WebController:
     """Serves the controller UI and translates browser events into ControllerState."""
 
-    def __init__(self, state: ControllerState, keymap: KeyMap) -> None:
+    def __init__(self, state: ControllerState, keymap: KeyMap,
+                 mouse_stick: MouseStick) -> None:
+        self._mouse_stick = mouse_stick
         self._router = _InputRouter(state, keymap)
         self._state = state
         self._connected = False
@@ -538,6 +596,24 @@ class WebController:
                 self._router.apply_key(key, pressed)
             return jsonify(ok=True)
 
+        @app.route("/api/button", methods=["POST"])
+        def button_event():
+            data = request.get_json(silent=True) or {}
+            name = data.get("name", "")
+            if name not in BUTTON_FIELDS:
+                return jsonify(ok=False), 400
+            self._state.set_button(name, bool(data.get("pressed")))
+            return jsonify(ok=True)
+
+        @app.route("/api/keymap")
+        def keymap_info():
+            km = self._router._keymap
+            out = {k: "l_stick" for k in km.left_stick}
+            out.update({k: "r_stick" for k in km.right_stick})
+            out.update({k: f"dpad_{d}" for k, d in km.dpad.items()})
+            out.update(km.buttons)
+            return jsonify(out)
+
         @app.route("/api/stick", methods=["POST"])
         def stick_event():
             data = request.get_json(silent=True) or {}
@@ -549,14 +625,20 @@ class WebController:
             self._state.set_stick(side, x, y)  # type: ignore[arg-type]
             return jsonify(ok=True)
 
+        @app.route("/api/mouse", methods=["POST"])
+        def mouse_event():
+            data = request.get_json(silent=True) or {}
+            self._mouse_stick.move(float(data.get("dx", 0)), float(data.get("dy", 0)))
+            return jsonify(ok=True)
+
         @app.route("/api/status")
         def status():
             return jsonify(
                 connected=self._connected,
                 lx=self._state.l_stick[0],
                 ly=self._state.l_stick[1],
-                rx=self._state.r_stick[0],
-                ry=self._state.r_stick[1],
+                rx=self._state.effective_r_stick[0],
+                ry=self._state.effective_r_stick[1],
             )
 
         return app

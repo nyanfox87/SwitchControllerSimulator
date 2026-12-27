@@ -25,7 +25,8 @@ import time
 from pathlib import Path
 
 from .controller_state import ControllerState
-from .keymap import load_keymap
+from .keymap import add_mouse_defaults, load_keymap
+from .mouse_input import EvdevMouse, MouseStick
 
 TICK_HZ = 60.0
 TICK_SECONDS = 1.0 / TICK_HZ
@@ -55,14 +56,31 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Web UI port (default 8080, only used with --web).",
     )
     p.add_argument(
-        "--keymap", type=Path,
-        default=Path(__file__).resolve().parent.parent / "configs" / "default_keymap.yaml",
+        "--keybind", "--keymap", dest="keymap", type=Path,
+        default=Path(__file__).resolve().parent.parent / "configs" / "goat_sim.yaml",
         help="Path to a YAML keymap file.",
     )
     p.add_argument(
         "--reconnect-address", default=None,
         help="Switch BD address to reconnect to (--reconnect only).",
     )
+    p.add_argument(
+        "--global", dest="global_capture", action="store_true",
+        help="Capture keys whichever window is focused (Linux, needs sudo).",
+    )
+    p.add_argument(
+        "--mouse", action="store_true",
+        help="Mouse controls the right stick (keyboard mode; --web has a button).",
+    )
+    p.add_argument(
+        "--mouse-grab", action="store_true",
+        help="With --mouse, stop the mouse moving your desktop cursor. Ctrl+C to quit.",
+    )
+    p.add_argument("--mouse-sensitivity", type=float, default=0.04,
+                   help="Higher turns faster (default 0.04).")
+    p.add_argument("--mouse-deadzone", type=float, default=0.15,
+                   help="Minimum stick push while moving, 0-1 (default 0.15).")
+    p.add_argument("--mouse-invert-y", action="store_true", help="Invert mouse Y.")
     p.add_argument("-v", "--verbose", action="store_true", help="Debug logging.")
     return p.parse_args(argv)
 
@@ -75,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     log = logging.getLogger("bluetooth-switch")
 
-    keymap = load_keymap(args.keymap)
+    keymap = add_mouse_defaults(load_keymap(args.keymap))
     log.info("Loaded keymap from %s (%d total keys)", args.keymap, len(keymap.all_keys()))
 
     try:
@@ -86,10 +104,18 @@ def main(argv: list[str] | None = None) -> int:
 
     state = ControllerState()
 
+    mouse_stick = MouseStick(
+        state,
+        sensitivity=args.mouse_sensitivity,
+        deadzone=args.mouse_deadzone,
+        invert_y=args.mouse_invert_y,
+    )
+    mouse = None
+
     # --- Pick input source ---
     if args.web:
         from .web_ui import WebController
-        input_ctrl = WebController(state, keymap)
+        input_ctrl = WebController(state, keymap, mouse_stick)
     else:
         # Keyboard via pynput (display) or evdev (headless).
         if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
@@ -99,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
                 "Tip: use --web for a browser UI that avoids this entirely."
             )
         from .keyboard_input import KeyboardController
-        input_ctrl = KeyboardController(state, keymap)
+        input_ctrl = KeyboardController(state, keymap, global_capture=args.global_capture)
 
     # --- Start nxbt ---
     nx = nxbt.Nxbt()
@@ -143,6 +169,21 @@ def main(argv: list[str] | None = None) -> int:
     else:
         input_ctrl.start()
         log.info("Keyboard listener active. Press Ctrl+C to stop.")
+        if args.mouse:
+            from .keyboard_input import _BaseController
+            router = _BaseController(state, keymap)
+            mouse = EvdevMouse(
+                mouse_stick, grab=args.mouse_grab,
+                on_button=lambda key, down: (router._on_press if down else router._on_release)(key),
+            )
+            try:
+                mouse.start()
+            except RuntimeError as e:
+                log.error("Mouse input failed: %s", e)
+                input_ctrl.stop()
+                return 1
+
+    mouse_stick.reset()  # drop movement made while waiting to connect
 
     stop_flag = {"stop": False}
 
@@ -156,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         next_tick = time.monotonic()
         while not stop_flag["stop"]:
+            mouse_stick.update()
             snapshot = state.to_nxbt_state()
             nx.set_controller_input(controller_index, snapshot)
             next_tick += TICK_SECONDS
@@ -167,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         log.info("Stopping input source.")
         input_ctrl.stop()
+        if mouse:
+            mouse.stop()
 
     return 0
 

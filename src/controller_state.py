@@ -73,6 +73,9 @@ class ControllerState:
     l_stick: tuple[float, float] = (0.0, 0.0)
     r_stick: tuple[float, float] = (0.0, 0.0)
 
+    # Mouse input, kept apart so it never cancels keys held on the right stick.
+    mouse_stick: tuple[float, float] = (0.0, 0.0)
+
     _lock: RLock = field(default_factory=RLock, repr=False, compare=False)
 
     # ----- mutators (thread-safe) -----
@@ -100,6 +103,16 @@ class ControllerState:
             else:
                 self.r_stick = value
 
+    def set_mouse_stick(self, x: float, y: float) -> None:
+        with self._lock:
+            self.mouse_stick = (_clamp(float(x)), _clamp(float(y)))
+
+    @property
+    def effective_r_stick(self) -> tuple[float, float]:
+        """The mouse wins while it is moving; otherwise keys / drag apply."""
+        with self._lock:
+            return self.mouse_stick if self.mouse_stick != (0.0, 0.0) else self.r_stick
+
     def reset(self) -> None:
         """Release everything. Useful between scripted sequences."""
         with self._lock:
@@ -107,6 +120,7 @@ class ControllerState:
                 setattr(self, f, False)
             self.l_stick = (0.0, 0.0)
             self.r_stick = (0.0, 0.0)
+            self.mouse_stick = (0.0, 0.0)
 
     # ----- snapshot for the BT layer -----
 
@@ -148,8 +162,8 @@ class ControllerState:
                     "PRESSED": self.l_stick_press,
                 },
                 "R_STICK": {
-                    "X_VALUE": self.r_stick[0] * 100,
-                    "Y_VALUE": self.r_stick[1] * 100,
+                    "X_VALUE": self.effective_r_stick[0] * 100,
+                    "Y_VALUE": self.effective_r_stick[1] * 100,
                     "PRESSED": self.r_stick_press,
                 },
             }
